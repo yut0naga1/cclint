@@ -36,7 +36,65 @@ export class SettingsLinter extends BaseLinterImpl {
       }
     }
 
+    // Check if settings.local.json is gitignored
+    const localSettingsResult = await this.checkLocalSettingsGitignored(projectRoot);
+    if (localSettingsResult) {
+      results.push(localSettingsResult);
+    }
+
     return results;
+  }
+
+  private async checkLocalSettingsGitignored(projectRoot: string): Promise<LintResult | null> {
+    const localSettingsPath = path.join(projectRoot, '.claude', 'settings.local.json');
+
+    try {
+      await fs.stat(localSettingsPath);
+    } catch {
+      return null;
+    }
+
+    const gitignorePath = path.join(projectRoot, '.gitignore');
+    const result = this.createResult(localSettingsPath);
+
+    let gitignoreContent: string;
+    try {
+      gitignoreContent = await fs.readFile(gitignorePath, 'utf-8');
+    } catch {
+      this.addError(
+        result,
+        '.claude/settings.local.json exists but no .gitignore was found. ' +
+          'Local settings often contain personal overrides or secrets and should not be committed. ' +
+          'Create a .gitignore and add `.claude/settings.local.json`.',
+      );
+      return result;
+    }
+
+    const isIgnored = gitignoreContent
+      .split('\n')
+      .map((l) => l.trim())
+      .some((l) => {
+        if (!l || l.startsWith('#')) return false;
+        return (
+          l === '.claude/settings.local.json' ||
+          l === '/.claude/settings.local.json' ||
+          l === '.claude/*.local.json' ||
+          l === '.claude/' ||
+          l === '/.claude/' ||
+          l === '.claude'
+        );
+      });
+
+    if (!isIgnored) {
+      this.addError(
+        result,
+        '.claude/settings.local.json is not listed in .gitignore. ' +
+          'Local settings can contain personal overrides or secrets and should not be committed. ' +
+          "Add `.claude/settings.local.json` to your .gitignore.",
+      );
+    }
+
+    return result;
   }
 
   private async lintSettingsFile(filePath: string, config?: CclintConfig): Promise<LintResult | null> {

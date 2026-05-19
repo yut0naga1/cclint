@@ -695,4 +695,67 @@ describe('SettingsLinter', () => {
       expect(results[0].errors).toHaveLength(0);
     });
   });
+
+  describe('settings.local.json gitignore check', () => {
+    it('should pass when settings.local.json does not exist', async () => {
+      const results = await linter.lint(tempDir, mockOptions);
+      const localCheck = results.find((r) => r.file.endsWith('settings.local.json'));
+      expect(localCheck).toBeUndefined();
+    });
+
+    it('should error when settings.local.json exists but .gitignore is missing', async () => {
+      await fs.writeFile(path.join(claudeDir, 'settings.local.json'), '{}');
+
+      const results = await linter.lint(tempDir, mockOptions);
+      const localCheck = results.find((r) => r.file.endsWith('settings.local.json'));
+
+      expect(localCheck).toBeDefined();
+      expect(localCheck!.valid).toBe(false);
+      expect(localCheck!.errors[0]).toMatch(/no .gitignore was found/);
+    });
+
+    it('should error when settings.local.json is not listed in .gitignore', async () => {
+      await fs.writeFile(path.join(claudeDir, 'settings.local.json'), '{}');
+      await fs.writeFile(path.join(tempDir, '.gitignore'), 'node_modules\ndist\n');
+
+      const results = await linter.lint(tempDir, mockOptions);
+      const localCheck = results.find((r) => r.file.endsWith('settings.local.json'));
+
+      expect(localCheck).toBeDefined();
+      expect(localCheck!.valid).toBe(false);
+      expect(localCheck!.errors[0]).toMatch(/not listed in .gitignore/);
+    });
+
+    it('should pass when .gitignore contains .claude/settings.local.json', async () => {
+      await fs.writeFile(path.join(claudeDir, 'settings.local.json'), '{}');
+      await fs.writeFile(path.join(tempDir, '.gitignore'), '.claude/settings.local.json\n');
+
+      const results = await linter.lint(tempDir, mockOptions);
+      const localCheck = results.find((r) => r.file.endsWith('settings.local.json'));
+
+      expect(localCheck).toBeDefined();
+      expect(localCheck!.valid).toBe(true);
+      expect(localCheck!.errors).toHaveLength(0);
+    });
+
+    it('should pass when .gitignore contains .claude/ directory', async () => {
+      await fs.writeFile(path.join(claudeDir, 'settings.local.json'), '{}');
+      await fs.writeFile(path.join(tempDir, '.gitignore'), '.claude/\n');
+
+      const results = await linter.lint(tempDir, mockOptions);
+      const localCheck = results.find((r) => r.file.endsWith('settings.local.json'));
+
+      expect(localCheck!.valid).toBe(true);
+    });
+
+    it('should pass when .gitignore contains .claude/*.local.json', async () => {
+      await fs.writeFile(path.join(claudeDir, 'settings.local.json'), '{}');
+      await fs.writeFile(path.join(tempDir, '.gitignore'), '.claude/*.local.json\n');
+
+      const results = await linter.lint(tempDir, mockOptions);
+      const localCheck = results.find((r) => r.file.endsWith('settings.local.json'));
+
+      expect(localCheck!.valid).toBe(true);
+    });
+  });
 });
